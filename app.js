@@ -14,6 +14,104 @@ const finalScore = document.getElementById("final-score");
 const newBest = document.getElementById("new-best");
 const gameStatus = document.getElementById("game-status");
 
+// Web Audio API — Korobeiniki (Tetris Type A, 160 BPM)
+const audio = (() => {
+  const S8 = 60 / 160 / 2; // one eighth-note in seconds
+  const SONG = [
+    // Section A
+    [659.25,3],[493.88,1],[523.25,2],[587.33,3],[523.25,1],[493.88,2],[440,2],
+    [440,1],[523.25,1],[659.25,2],[587.33,1],[523.25,1],
+    [493.88,3],[523.25,1],[587.33,2],[659.25,2],[523.25,2],[440,2],[440,4],
+    // Section B
+    [587.33,3],[698.46,1],[880,2],[783.99,1],[698.46,1],
+    [659.25,3],[523.25,1],[659.25,2],[587.33,1],[523.25,1],
+    [493.88,3],[523.25,1],[587.33,2],[659.25,2],[523.25,2],[440,2],[440,4],
+  ];
+  const LOOP_DUR = SONG.reduce((s, [, d]) => s + d * S8, 0);
+
+  let actx = null, master = null, active = false, muted = false;
+  let loopAnchor = 0, rescheduleId = null;
+
+  function ensureCtx() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      master = actx.createGain();
+      master.gain.value = 0.08;
+      master.connect(actx.destination);
+    }
+  }
+
+  function schedule(startAt) {
+    clearTimeout(rescheduleId);
+    loopAnchor = startAt;
+    let t = startAt;
+    for (const [freq, beats] of SONG) {
+      const dur = beats * S8;
+      const osc = actx.createOscillator();
+      const g = actx.createGain();
+      osc.type = "square";
+      osc.frequency.value = freq;
+      osc.connect(g);
+      g.connect(master);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.5, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.88);
+      osc.start(t);
+      osc.stop(t + dur);
+      t += dur;
+    }
+    rescheduleId = setTimeout(
+      () => { if (active) schedule(loopAnchor + LOOP_DUR); },
+      (LOOP_DUR - 0.25) * 1000,
+    );
+  }
+
+  return {
+    start() {
+      if (active) return;
+      ensureCtx();
+      if (actx.state === "suspended") actx.resume();
+      active = true;
+      master.gain.value = muted ? 0 : 0.08;
+      schedule(actx.currentTime + 0.1);
+    },
+    stop() {
+      active = false;
+      clearTimeout(rescheduleId);
+      if (master && actx) {
+        master.gain.cancelScheduledValues(actx.currentTime);
+        master.gain.linearRampToValueAtTime(0, actx.currentTime + 0.08);
+      }
+    },
+    pause() {
+      if (!active) return;
+      clearTimeout(rescheduleId);
+      actx && actx.suspend();
+    },
+    resume() {
+      if (!active) return;
+      actx && actx.resume().then(() => {
+        const remaining = LOOP_DUR - (actx.currentTime - loopAnchor);
+        rescheduleId = setTimeout(
+          () => { if (active) schedule(loopAnchor + LOOP_DUR); },
+          Math.max(0, (remaining - 0.25) * 1000),
+        );
+      });
+    },
+    toggleMute() {
+      muted = !muted;
+      if (master && actx) {
+        master.gain.cancelScheduledValues(actx.currentTime);
+        master.gain.linearRampToValueAtTime(muted ? 0 : 0.08, actx.currentTime + 0.05);
+      }
+      return muted;
+    },
+    isMuted() { return muted; },
+  };
+})();
+
+const MUTE_BTN = { x: 548, y: 10, w: 44, h: 30 };
+
 const COLS = 10;
 const ROWS = 20;
 const CELL = 24;
@@ -235,6 +333,7 @@ function gravityInterval() {
 
 function startGame() {
   stopLoop();
+  audio.stop();
   state.screen = "playing";
   state.board = createBoard();
   state.piece = null;
@@ -249,12 +348,14 @@ function startGame() {
   canvas.focus();
   render();
   startLoop();
+  audio.start();
 }
 
 function pauseGame() {
   if (state.screen !== "playing") return;
   state.screen = "paused";
   stopLoop();
+  audio.pause();
   pauseOverlay.classList.remove("hidden");
   resumeButton.focus();
   render();
@@ -265,6 +366,7 @@ function resumeGame() {
   state.screen = "playing";
   pauseOverlay.classList.add("hidden");
   state.gravityElapsed = 0;
+  audio.resume();
   render();
   startLoop();
 }
@@ -272,6 +374,7 @@ function resumeGame() {
 function finishGame() {
   state.screen = "over";
   stopLoop();
+  audio.stop();
   const previousBest = state.best;
   if (state.score > state.best) {
     state.best = state.score;
@@ -394,6 +497,19 @@ function drawNext() {
   }
 }
 
+function drawMuteButton() {
+  const { x, y, w, h } = MUTE_BTN;
+  const muted = audio.isMuted();
+  ctx.fillStyle = muted ? "rgba(40,50,55,0.85)" : "rgba(20,60,80,0.85)";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.fill();
+  ctx.textAlign = "center";
+  ctx.font = "700 15px system-ui";
+  ctx.fillStyle = muted ? "#4e6574" : "#61e8ff";
+  ctx.fillText(muted ? "✕ ♪" : "♪", x + w / 2, y + h * 0.72);
+}
+
 function render() {
   gameStatus.value = state.screen === "menu"
     ? `Menu. Best score ${state.best}.`
@@ -418,10 +534,12 @@ function render() {
   ctx.fillStyle = "#637985";
   ctx.font = "700 16px system-ui";
   ctx.fillText("↑ ROTATE  ·  PINCH DROP", 576, 574);
+  drawMuteButton();
 }
 
 function onKeyDown(event) {
   const { key } = event;
+  if (key === "m" || key === "M") { audio.toggleMute(); render(); return; }
   const deviceKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"];
 
   if (state.screen === "menu" && key === "Enter") {
@@ -459,6 +577,16 @@ startButton.addEventListener("click", startGame);
 resumeButton.addEventListener("click", resumeGame);
 restartButton.addEventListener("click", startGame);
 document.addEventListener("keydown", onKeyDown);
+canvas.addEventListener("click", (e) => {
+  const r = canvas.getBoundingClientRect();
+  const cx = (e.clientX - r.left) * (canvas.width / r.width);
+  const cy = (e.clientY - r.top) * (canvas.height / r.height);
+  const { x, y, w, h } = MUTE_BTN;
+  if (cx >= x && cx <= x + w && cy >= y && cy <= y + h) {
+    audio.toggleMute();
+    render();
+  }
+});
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) pauseGame();
 });
