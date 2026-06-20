@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="description" content="A compact Tetris game for Meta Ray-Ban Display glasses">
+    <meta name="mrbd-web-app-capable" content="yes">
+    <meta name="viewport" content="width=600, height=600, initial-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#000000">
+    <title>Tetris · Meta Ray-Ban Display</title>
+    <link rel="icon" href="icon-128.png" sizes="128x128" type="image/png">
+    <link rel="apple-touch-icon" href="icon-128.png" sizes="128x128">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main id="app" aria-label="Tetris game">
+      <canvas id="game" width="600" height="600" tabindex="0" aria-label="Tetris playfield"></canvas>
+      <output id="game-status" class="sr-only" aria-live="polite">Menu. Best score 0.</output>
+
+      <section id="menu" class="overlay" aria-labelledby="menu-title">
+        <p class="eyebrow">META RAY-BAN DISPLAY</p>
+        <h1 id="menu-title">TETRIS</h1>
+        <p class="high-score">BEST <span id="menu-best">0</span></p>
+        <button id="start-button" class="focusable" type="button">START</button>
+        <div class="controls" aria-label="Controls">
+          <span>← → MOVE</span>
+          <span>↑ ROTATE</span>
+          <span>↓ SOFT DROP</span>
+          <span>PINCH HARD DROP</span>
+        </div>
+      </section>
+
+      <section id="pause" class="overlay hidden" aria-labelledby="pause-title">
+        <p class="eyebrow">GAME PAUSED</p>
+        <h2 id="pause-title">READY?</h2>
+        <button id="resume-button" class="focusable" type="button">RESUME</button>
+      </section>
+
+      <section id="game-over" class="overlay hidden" aria-labelledby="over-title">
+        <p class="eyebrow">STACK COMPLETE</p>
+        <h2 id="over-title">GAME OVER</h2>
+        <p class="final-score">SCORE <span id="final-score">0</span></p>
+        <p id="new-best" class="new-best hidden">NEW BEST</p>
+        <button id="restart-button" class="focusable" type="button">PLAY AGAIN</button>
+      </section>
+    </main>
+    <script src="app.js"></script>
+  </body>
+</html>
